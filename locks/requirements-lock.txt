@@ -198,7 +198,7 @@ pathspec==1.1.1
     # via
     #   black
     #   mypy
-pillow==12.3.0
+pillow==13.0.0
     # via
     #   pymiai (pyproject.toml)
     #   imageio
@@ -268,7 +268,7 @@ scipy==1.18.0 ; python_full_version >= '3.12'
     # via
     #   pymiai (pyproject.toml)
     #   scikit-image
-setuptools==83.0.0
+setuptools==84.2.1
     # via
     #   pymiai (pyproject.toml)
     #   torch

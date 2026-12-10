@@ -315,10 +315,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   one (`pymiai`) -- cosmetic, no version changes beyond the two above.
   Full CI-equivalent routine (black, ruff, mypy, interrogate,
   pydocstyle, pytest) re-run clean against the updated lockfile: 360
-  tests passed, 100% coverage.  `pillow` 12.3.0 and `setuptools` 83.0.0
-  also carry open CVEs in this lockfile as of this check, but bumping
-  either is a larger, separate change (`pillow` alone is a major
-  version jump, 12 -> 13) deferred to its own fix.
+  tests passed, 100% coverage.
+- **`pillow` 12.3.0 and `setuptools` 83.0.0 carrying open CVEs**:
+  bumped via `uv pip compile ... --upgrade-package pillow
+  --upgrade-package setuptools` to 13.0.0 and 84.2.1 respectively --
+  the only two lines that changed in the lockfile. Neither is imported
+  directly anywhere in this codebase (`pillow` is pulled in via
+  `imageio`/`matplotlib`/`scikit-image`; `setuptools` via `torch`), so
+  the major-version jump in `pillow` (12 -> 13) carries no direct
+  call-site risk here. Verified: `pip-audit` on the updated lockfile no
+  longer flags either package, and the full CI-equivalent routine
+  re-run clean (360 tests, 100% coverage). Two more open CVEs surfaced
+  in the same audit pass, unrelated to this change and pre-existing
+  before it: `filelock` 3.32.3 and `monai` 1.6.0 (the latter is this
+  project's core modeling dependency, so bumping it needs its own,
+  more careful verification pass) -- left for a separate fix.
 
 ## [1.0.0] - 2026-08-28
 
