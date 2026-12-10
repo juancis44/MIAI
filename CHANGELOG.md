@@ -330,6 +330,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   before it: `filelock` 3.32.3 and `monai` 1.6.0 (the latter is this
   project's core modeling dependency, so bumping it needs its own,
   more careful verification pass) -- left for a separate fix.
+- **`filelock` 3.32.3 carrying open CVEs**: bumped via `uv pip compile
+  ... --upgrade-package filelock` to 4.4.2 -- the only line that
+  changed. Dev/build-only transitive dependency, not imported
+  directly. Verified: `pip-audit` no longer flags it; full
+  CI-equivalent routine re-run clean (360 tests, 100% coverage).
+  `monai` 1.6.0 deliberately *not* bumped alongside it, despite being
+  flagged by the same audit pass: trying `monai` 1.6.2 (the latest
+  patch release fixing its CVEs) broke a real, pinned test --
+  `test_compute_case_metrics_multiclass_per_class_breakdown_isolates_a_missed_class`
+  expects `hausdorff_distance_class_1` to read `0.0` for a fully-missed
+  class (1.6.0's documented edge-case behavior for an all-zero
+  prediction channel); 1.6.2 instead returns `inf` for that same case.
+  This is a genuine behavior change in MONAI's own Hausdorff-distance
+  computation, not an API break pytest/mypy would have caught
+  structurally, and it's exactly the kind of regression this test was
+  written to pin down. Left `monai` at 1.6.0 (still vulnerable) rather
+  than silently loosen the test's expectation or paper over a change
+  that could alter real evaluation numbers for any case that hits this
+  edge. Needs an explicit decision on which behavior is correct before
+  upgrading.
 
 ## [1.0.0] - 2026-08-28
 
