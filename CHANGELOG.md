@@ -367,6 +367,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   semantics change, not just a version bump -- any downstream code or
   report that treats `hausdorff_distance_class_*` as always-finite
   should be checked against this before relying on it.
+- **`black` 26.5.1 and `certifi` 2026.7.22 carrying open CVEs**: the
+  last two packages flagged by `pip-audit` on this lockfile, caught
+  only after the previous four fixes above had already merged (CI's
+  scheduled `pip-audit` run failed again, pointing straight at these
+  two). Bumped via `uv pip compile ... --upgrade-package black
+  --upgrade-package certifi` to 26.12.0 and 2026.11.20 respectively --
+  the only two lines that changed. `black` is dev-only tooling;
+  `certifi` is just a CA bundle, no code in this repo calls it
+  directly. Verified: the newer `black` reformats nothing (`black
+  --check .` still reports all 168 files unchanged, so no default
+  rule changed between these versions); bare `pip-audit` (CI's exact
+  step) now reports **"No known vulnerabilities found"**; full
+  CI-equivalent routine re-run clean (360 tests, 100% coverage). With
+  this, every package `pip-audit` had flagged across this whole
+  sequence (pip itself, `virtualenv`, `pillow`, `setuptools`,
+  `filelock`, `monai`, `black`, `certifi`) is resolved.
 
 ## [1.0.0] - 2026-08-28
 
