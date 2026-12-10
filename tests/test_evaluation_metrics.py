@@ -1,5 +1,7 @@
 """Tests for miai_evaluation.metrics."""
 
+import math
+
 import pytest
 import torch
 
@@ -275,12 +277,18 @@ def test_compute_case_metrics_multiclass_per_class_breakdown_isolates_a_missed_c
     assert metrics["sensitivity_class_1"] == pytest.approx(0.0)
     assert metrics["volume_similarity_class_1"] == pytest.approx(0.0)
     # A fully-empty prediction channel is MONAI's own "no surface to
-    # measure a distance from" edge case (it warns "the prediction of
-    # class 0 is all 0" and returns 0.0 here rather than NaN/inf, this
-    # module's own convention only kicks in for volume_similarity's
-    # both-empty case) -- not a MIAI-specific choice, just documenting
-    # the observed behavior so this isn't mistaken for a bug later.
-    assert metrics["hausdorff_distance_class_1"] == pytest.approx(0.0)
+    # measure a distance from" edge case -- not a MIAI-specific choice,
+    # just documenting the observed behavior so it isn't mistaken for a
+    # bug later. MONAI changed what it returns here between versions:
+    # 1.6.0 returned 0.0 (a `warnings.warn("the prediction of class 1
+    # is all 0 ...")` plus a 0.0 fallback); from 1.6.2 onward it
+    # returns +inf for the same case instead (same warning, different
+    # fallback value) -- deliberately adopted here as the current,
+    # correct signal for "no predicted surface to measure a distance
+    # from" (infinite error reads as a worse, more honest penalty than
+    # a silent 0.0 for a completely missed class).
+    assert math.isinf(metrics["hausdorff_distance_class_1"])
+    assert metrics["hausdorff_distance_class_1"] > 0
 
     for class_id in (2, 3):
         assert metrics[f"dice_class_{class_id}"] == pytest.approx(1.0)

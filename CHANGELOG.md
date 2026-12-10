@@ -350,6 +350,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that could alter real evaluation numbers for any case that hits this
   edge. Needs an explicit decision on which behavior is correct before
   upgrading.
+- **`monai` bumped 1.6.0 -> 1.6.2 (decision made: adopt the new `inf`
+  behavior)**: following up on the entry above, the project decided
+  `inf` is the correct signal for "no predicted surface to measure a
+  distance from" on a fully-missed class -- a more honest, worse
+  penalty than silently reporting `0.0`, which could otherwise mask a
+  completely missed anatomical structure as a perfect Hausdorff score.
+  `test_compute_case_metrics_multiclass_per_class_breakdown_isolates_a_missed_class`
+  updated accordingly: asserts `math.isinf(...)` instead of
+  `pytest.approx(0.0)` for `hausdorff_distance_class_1`, with an
+  updated comment documenting the 1.6.0 -> 1.6.2 behavior change so
+  it isn't mistaken for a regression later. No other lockfile line
+  changed besides `monai` itself. Verified: `pip-audit` no longer
+  flags `monai`; full CI-equivalent routine re-run clean (360 tests,
+  100% coverage, including the updated test). This is a deliberate
+  semantics change, not just a version bump -- any downstream code or
+  report that treats `hausdorff_distance_class_*` as always-finite
+  should be checked against this before relying on it.
 
 ## [1.0.0] - 2026-08-28
 
