@@ -299,6 +299,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `locks/requirements-lock.txt` (which audits clean on its own). Added
   `pip install --upgrade pip` before the lock-file install so the
   audited environment's pip is current.
+- **`virtualenv` 21.7.0 (transitive, via `pre-commit`) carrying real,
+  current CVEs** (PYSEC-2026-4372/4377/4378/4379/4381/4385/4386/4387,
+  CVE-2026-113714, CVE-2026-113717): unlike the pip issue above, this
+  one is a genuinely vulnerable pinned dependency, not a false
+  positive from the audit environment itself. Re-ran `uv pip compile
+  pyproject.toml --extra dev --universal --python-version 3.11 -o
+  locks/requirements-lock.txt --upgrade-package virtualenv` to bump it
+  to 21.17.2 (clean per `pip-audit`), which also pulled
+  `python-discovery` 1.5.0 -> 1.9.11 (a `virtualenv` dependency) along
+  with it; both are dev-only tooling (used by `pre-commit`), never
+  imported by the package itself. The regeneration also refreshed
+  stale `# via <project> (pyproject.toml)` annotation comments across
+  the lockfile from an old package name (`miai-core`) to the current
+  one (`pymiai`) -- cosmetic, no version changes beyond the two above.
+  Full CI-equivalent routine (black, ruff, mypy, interrogate,
+  pydocstyle, pytest) re-run clean against the updated lockfile: 360
+  tests passed, 100% coverage.  `pillow` 12.3.0 and `setuptools` 83.0.0
+  also carry open CVEs in this lockfile as of this check, but bumping
+  either is a larger, separate change (`pillow` alone is a major
+  version jump, 12 -> 13) deferred to its own fix.
 
 ## [1.0.0] - 2026-08-28
 
