@@ -29,6 +29,12 @@ jobs:
 
       - name: Install package
         run: |
+          # pip-audit scans every installed package, including pip
+          # itself -- the runner's default pip (from actions/setup-
+          # python) has accumulated its own CVEs over time, which is
+          # unrelated to this project's dependencies but still fails
+          # the audit if left unpatched.
+          pip install --upgrade pip
           pip install -r locks/requirements-lock.txt
           pip install -e . --no-deps
 

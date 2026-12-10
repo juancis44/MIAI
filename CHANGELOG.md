@@ -288,6 +288,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   of which exists yet in this codebase. Full writeup in `docs/
   real_data_validation.md`.
 
+### Fixed
+
+- **`security.yml`'s `pip-audit` job failing on the runner's own
+  pip, not on any project dependency**: the job's final step runs bare
+  `pip-audit` (no `-r`), so it scans every package installed in the
+  environment, including pip itself. `actions/setup-python`'s default
+  pip on `ubuntu-latest` (24.0) has since accumulated several CVEs
+  (PYSEC-2026-1795/1796/196/2875/2876/3721), unrelated to
+  `locks/requirements-lock.txt` (which audits clean on its own). Added
+  `pip install --upgrade pip` before the lock-file install so the
+  audited environment's pip is current.
+
 ## [1.0.0] - 2026-08-28
 
 First `1.0.0` release: the ACDC real-data validation effort (five
