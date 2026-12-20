@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import TypedDict, cast
 
@@ -29,6 +30,44 @@ class EvaluationReport(TypedDict):
 
     per_case: list[dict[str, object]]
     mean: dict[str, float]
+    non_finite_dropped: dict[str, int]
+
+
+def _finite_mean(values: list[float]) -> tuple[float, int]:
+    """Average ``values``, skipping non-finite (``NaN``/``inf``) entries.
+
+    :func:`~miai_evaluation.metrics.compute_case_metrics` documents two
+    distinct non-finite conventions it can return per case/class: ``NaN``
+    when neither prediction nor ground truth has any matching voxels
+    (an undefined comparison -- MONAI's own convention), and, since MONAI
+    1.6.2, ``+inf`` for ``hausdorff_distance*`` when exactly one side is
+    empty (a real, maximally-bad surface distance, not an error). A plain
+    ``sum(values) / len(values)`` silently poisons the whole average with
+    either: one ``NaN`` case makes every case's contribution vanish into
+    ``NaN``, and one ``inf`` case drowns out every other (finite) case's
+    signal into ``inf``. Averaging over only the finite values keeps the
+    aggregate meaningful for a mix of ordinary and
+    degenerate/fully-missed cases, which is the common situation this
+    function exists to summarize -- most LOPO/k-fold folds have at least
+    one hard case.
+
+    Args:
+        values: One value per case (or per fold/group, depending on the
+            caller), already computed by
+            :func:`~miai_evaluation.metrics.compute_case_metrics`.
+
+    Returns:
+        ``(mean, dropped)``: the mean of the finite values, and how many
+        entries were skipped for being non-finite. ``mean`` is ``NaN``
+        when every value is non-finite (no finite values to average),
+        matching ``compute_case_metrics``'s own "undefined" convention
+        rather than inventing a different sentinel.
+    """
+    finite = [value for value in values if math.isfinite(value)]
+    dropped = len(values) - len(finite)
+    if not finite:
+        return math.nan, dropped
+    return sum(finite) / len(finite), dropped
 
 
 def _load_mask(path: str) -> torch.Tensor:
@@ -62,8 +101,13 @@ def evaluate_predictions(
 
     Returns:
         A dict with ``"per_case"`` (a list of per-case metric dicts,
-        each including a ``"case"`` key naming the prediction file) and
-        ``"mean"`` (metric name -> average across cases).
+        each including a ``"case"`` key naming the prediction file),
+        ``"mean"`` (metric name -> average across cases, skipping any
+        non-finite ``NaN``/``inf`` per-case value for that metric
+        rather than letting it poison the whole average -- see
+        :func:`_finite_mean`), and ``"non_finite_dropped"`` (metric
+        name -> how many cases were skipped for that metric; ``0`` for
+        any metric where every case was finite).
 
     Raises:
         EvaluationError: If ``prediction_paths`` and
@@ -90,11 +134,32 @@ def evaluate_predictions(
         logger.info("Metrics for %s: %s", pred_path, case_metrics)
 
     metric_names = list(all_metrics[0])
-    mean_metrics = {
-        name: sum(m[name] for m in all_metrics) / len(all_metrics) for name in metric_names
-    }
+    mean_metrics: dict[str, float] = {}
+    non_finite_dropped: dict[str, int] = {}
+    for name in metric_names:
+        mean_value, dropped = _finite_mean([m[name] for m in all_metrics])
+        mean_metrics[name] = mean_value
+        non_finite_dropped[name] = dropped
+        if dropped:
+            affected_cases = [
+                case["case"]
+                for case, metrics_for_case in zip(per_case, all_metrics, strict=True)
+                if not math.isfinite(metrics_for_case[name])
+            ]
+            logger.warning(
+                "%d/%d cases had a non-finite %r (NaN/inf) and were excluded from its "
+                "mean; affected cases: %s",
+                dropped,
+                len(all_metrics),
+                name,
+                affected_cases,
+            )
 
-    report: EvaluationReport = {"per_case": per_case, "mean": mean_metrics}
+    report: EvaluationReport = {
+        "per_case": per_case,
+        "mean": mean_metrics,
+        "non_finite_dropped": non_finite_dropped,
+    }
 
     if output_path is not None:
         # write_json expects a plain JSONDict (dict[str, Any]); mypy

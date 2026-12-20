@@ -383,6 +383,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   this, every package `pip-audit` had flagged across this whole
   sequence (pip itself, `virtualenv`, `pillow`, `setuptools`,
   `filelock`, `monai`, `black`, `certifi`) is resolved.
+- **`miai_evaluation.evaluate.evaluate_predictions`'s mean aggregation
+  wasn't non-finite-robust**: flagged as a known rough edge in the
+  `monai` bump entry above and now fixed. The mean was a plain
+  `sum(values) / len(values)` per metric, which a single non-finite
+  per-case value silently poisons for every case: one `NaN` (e.g.
+  `sensitivity` when a case's ground truth has no positive voxels to
+  recall, an existing possibility even before the `monai` bump) turns
+  the whole mean to `NaN`, and one `inf` (e.g. `hausdorff_distance`
+  for a fully-missed class, `monai` 1.6.2+'s behavior, see above) now
+  drowns out every other case's real signal into `inf`. Added
+  `_finite_mean`, which averages only the finite values per metric and
+  reports how many were skipped; `EvaluationReport` gained a
+  `non_finite_dropped` field (metric name -> count, `0` when every
+  case was finite) alongside the existing `per_case`/`mean`, and a
+  case with any non-finite metric triggers a `logger.warning` naming
+  which cases were affected. When every case is non-finite for a
+  metric, the mean reads `NaN` (no finite value exists to average)
+  rather than some other invented sentinel. Three new tests cover the
+  ordinary all-finite case (`non_finite_dropped` reads `0` for every
+  metric, not just absent), the one-non-finite-case `inf` scenario,
+  and the all-non-finite scenario (using `sensitivity`, since
+  `dice`/`hausdorff_distance` both resolve to a defined `0.0` rather
+  than `NaN` for a both-empty case -- MONAI's own
+  `ignore_empty`/`get_not_nans=False` convention). This is purely
+  additive to `EvaluationReport`'s shape; no existing caller
+  (`miai_pipeline.stages.evaluation`, `examples/cross_validate_acdc.py`,
+  which only reads the `dice` key) breaks. Full CI-equivalent routine
+  re-run clean: 362 tests, 100% coverage.
 
 ## [1.0.0] - 2026-08-28
 
