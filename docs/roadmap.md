@@ -566,15 +566,12 @@ and `inference: {roi_size: ..., ...}` as
   fixed-seed 15-30-patient test split is a noisy estimator on its own,
   not necessarily that more training data hurt. See `docs/
   real_data_validation.md`.
-- [ ] Seventeenth iteration (planned): k-fold cross-validation for the
-  ACDC validation pipeline -- train/evaluate across several
-  patient-level folds and report the spread (mean +/- stdev across
-  folds), not a single number from one arbitrary split. Does not exist
-  yet in this codebase.
-- [ ] Eighteenth iteration (planned): leave-one-patient-out (LOPO)
-  evaluation, once k-fold cross-validation's infrastructure exists --
-  the natural next step in reducing dependence on any one fixed
-  train/val/test partition. Does not exist yet in this codebase.
+- [x] Seventeenth iteration: patient-level 5-fold cross-validation.
+  Macro test Dice 0.7391 (stdev 0.0438 across folds); fold 4 is a
+  right-ventricle outlier (0.6614). See `docs/real_data_validation.md`.
+- [x] Eighteenth iteration: grouped leave-one-patient-out, 15 groups of
+  10. Macro test Dice 0.7454 (stdev 0.0485 across groups), agreeing
+  with the 5-fold estimate. See `docs/real_data_validation.md`.
 
 ## Working principle
 

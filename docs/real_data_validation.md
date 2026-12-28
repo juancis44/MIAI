@@ -1349,6 +1349,77 @@ leave-one-patient-out (LOPO) evaluation, to see how sensitive this
 model's reported performance actually is to the arbitrary choice of
 which patients get held out -- neither exists yet in this codebase.
 
+## Seventeenth iteration: k-fold cross-validation (5 folds)
+
+The sixteenth iteration's regression suggested that a single fixed test
+split is a noisy estimator. `examples/cross_validate_acdc.py` tests
+that directly: the 150 patients are shuffled once and cut into 5 folds
+of 30, each fold is the test set exactly once, and the remaining 120
+are split into 105 train and 15 validation patients. The model and
+training budget are the eighth iteration's baseline
+(`channels=(16, 32, 64, 128)`, `strides=(2, 2, 2)`, `num_res_units=2`,
+dropout 0.2, weight decay 1e-5, constant learning rate 1e-3, up to 50
+epochs, early-stopping patience 10).
+
+| Fold | Macro test Dice |
+| --- | --- |
+| 1 | 0.7579 |
+| 2 | 0.7633 |
+| 3 | 0.7497 |
+| 4 | 0.6614 |
+| 5 | 0.7631 |
+
+Across folds: mean **0.7391**, stdev 0.0438. Pooled per case (every
+patient tested once): mean 0.7391, stdev 0.1012, median 0.7568, range
+[0.3674, 0.8949].
+
+**The honest read.** Four folds fall within 0.014 of each other and
+fold 4 does not. Its drop is specific to the right ventricle
+(`dice_class_1` = 0.418, against 0.65-0.70 in the other folds), with
+myocardium and left ventricle close to normal. The eighth iteration's
+0.7740 is above every fold here, so it is best read as a favorable
+split rather than this model's typical performance.
+
+**What this motivates.** A finer partition, to see whether fold 4's
+right-ventricle collapse is a property of the model or of that
+particular group of 30 patients.
+
+## Eighteenth iteration: grouped LOPO cross-validation (15 groups of 10)
+
+Same script with `--mode lopo-groups --group-size 10` and the same
+model and training budget: 15 runs, each holding out 10 patients and
+training on 125 with 15 for validation. The study ran from 2026-09-06
+to 2026-09-10 (about 94 hours) with no sandbox restart.
+
+| Group | Macro test Dice | Group | Macro test Dice |
+| --- | --- | --- | --- |
+| 1 | 0.7795 | 9 | 0.6227 |
+| 2 | 0.7343 | 10 | 0.7805 |
+| 3 | 0.7600 | 11 | 0.7005 |
+| 4 | 0.7635 | 12 | 0.7737 |
+| 5 | 0.7434 | 13 | 0.7822 |
+| 6 | 0.7367 | 14 | 0.7774 |
+| 7 | 0.8178 | 15 | 0.6828 |
+| 8 | 0.7266 | | |
+
+Across groups: mean **0.7454**, stdev 0.0485. Pooled per case (300
+cases, ED and ES of 150 patients): mean 0.7454, stdev 0.1087, median
+0.7692, range [0.3104, 0.8997].
+
+**The honest read.** Two different partitions agree (0.7391 and
+0.7454 pooled), so about 0.74 is a sound baseline for this model. The
+two weakest groups degrade in all three classes, not only the right
+ventricle (group 9: RV 0.556, myocardium 0.571, LV 0.741; group 15:
+RV 0.553, myocardium 0.675, LV 0.820). Fold 4's right-ventricle
+signature therefore looks particular to that grouping rather than a
+general architectural weakness.
+
+**What this motivates.** Future changes should be compared against
+this baseline on the same partitions, case by case. Still open: whether
+the same patients are the hard ones under both partitions. The per-run
+reports are not committed to the repository, so answering that may
+require rerunning the studies.
+
 ## Reproducing this
 
 The script as it stands today runs the twelfth iteration -- multi-class,

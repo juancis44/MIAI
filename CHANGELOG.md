@@ -288,6 +288,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   of which exists yet in this codebase. Full writeup in `docs/
   real_data_validation.md`.
 
+- **k-fold and grouped-LOPO cross-validation for the ACDC validation
+  effort**: `examples/cross_validate_acdc.py` rotates which patients
+  are held out, reusing `run_validation()` through its new
+  `patient_split` parameter, with resumable fold ranges and an
+  aggregate-only mode.
+- Seventeenth ACDC validation iteration (5-fold): macro test Dice
+  0.7391 (stdev 0.0438 across folds, 0.1012 per case). Fold 4 (0.6614)
+  is a right-ventricle-specific outlier.
+- Eighteenth ACDC validation iteration (grouped LOPO, 15 groups of 10):
+  0.7454 (stdev 0.0485 across groups, 0.1087 per case), in agreement
+  with the 5-fold estimate. Full writeup in
+  `docs/real_data_validation.md`.
+
 ### Fixed
 
 - **`security.yml`'s `pip-audit` job failing on the runner's own
