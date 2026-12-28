@@ -1019,6 +1019,7 @@ def run_validation(
     max_epochs: int,
     visualize: bool = False,
     patient_split: dict[str, set[str]] | None = None,
+    resume: bool = False,
 ) -> dict[str, object]:
     """Run the full preprocess -> split -> train -> infer -> evaluate pipeline.
 
@@ -1033,6 +1034,8 @@ def run_validation(
             slice-montage PNG per case to ``<output_dir>/qc_montages/``.
             Off by default -- see the module docstring's
             "Visualization" section.
+        resume: If ``True``, training saves its state every epoch and
+            continues from it if present (``TrainingConfig.resumable``).
         patient_split: If given, a ``{"train": {...}, "val": {...},
             "test": {...}}`` mapping of explicit patient-ID sets,
             passed to :func:`_patient_level_split_from_assignment`
@@ -1127,6 +1130,7 @@ def run_validation(
                 num_classes=_NUM_CLASSES,
                 class_weights=_CLASS_WEIGHTS,
                 gradient_clip_norm=_GRADIENT_CLIP_NORM,
+                resumable=resume,
             ),
         )
     )
@@ -1228,10 +1232,18 @@ def main() -> None:
         "<output-dir>/qc_montages/ after evaluation (see the module docstring's "
         "'Visualization' section). Off by default.",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Save the training state every epoch and, if one is already there, continue "
+        "from it. Relaunch with the same arguments and --resume after an interruption.",
+    )
     args = parser.parse_args()
 
     configure_logging(level="INFO", force=True)
-    summary = run_validation(args.data_dir, args.output_dir, args.max_epochs, args.visualize)
+    summary = run_validation(
+        args.data_dir, args.output_dir, args.max_epochs, args.visualize, resume=args.resume
+    )
 
     print()
     print("=== ACDC real-data validation finished ===")

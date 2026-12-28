@@ -232,6 +232,7 @@ def run_fold(
     max_epochs: int,
     visualize: bool,
     cleanup_images: bool,
+    resume: bool = False,
 ) -> dict[str, object]:
     """Run the full pipeline for one fold and return its ``run_validation`` summary."""
     fold_id = fold["fold_id"]
@@ -249,6 +250,7 @@ def run_fold(
         max_epochs,
         visualize=visualize,
         patient_split={"train": fold["train"], "val": fold["val"], "test": fold["test"]},
+        resume=resume,
     )
     logger.info(
         "=== Finished %s: macro test Dice %.4f ===",
@@ -375,6 +377,12 @@ def main() -> None:
         help="Skip training entirely; just rebuild and print the cross-fold summary "
         "from whatever evaluation_report.json files already exist under --output-root.",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Save the training state every epoch and, if one is already there, continue "
+        "from it. Relaunch with the same arguments and --resume after an interruption.",
+    )
     args = parser.parse_args()
 
     configure_logging(level="INFO", force=True)
@@ -399,6 +407,7 @@ def main() -> None:
                 args.max_epochs,
                 args.visualize,
                 cleanup_images=not args.keep_images,
+                resume=args.resume,
             )
 
     summary = aggregate_folds(args.output_root)

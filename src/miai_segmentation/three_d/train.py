@@ -139,6 +139,24 @@ class TrainingConfig(MIAIBaseConfig):
             off an otherwise-improving optimization trajectory): capping
             the norm bounds how large a single update can be, without
             otherwise changing the loss, learning rate, or optimizer.
+        resumable: If ``True``, write the full training state (model,
+            optimizer, scheduler, epoch, best validation Dice, early-
+            stopping counter and PyTorch RNG state) to
+            ``training_state_name`` after every epoch, and continue
+            from that file if it already exists -- so relaunching an
+            interrupted run with the same ``checkpoint_dir`` loses at
+            most the epoch that was in progress. Resuming raises
+            :class:`SegmentationError` if the settings changed, except
+            ``device``, ``early_stopping_patience`` and ``max_epochs``
+            (``max_epochs`` must also match under ``cosine_annealing``,
+            whose schedule depends on it). The data loaders are not
+            checked: pass the same data. A resumed run is not
+            guaranteed bit-identical to an uninterrupted one, because
+            random generators owned by individual data transforms are
+            not saved. ``False`` (the default) writes and reads nothing
+            extra.
+        training_state_name: Filename of that state file, written under
+            ``checkpoint_dir``.
     """
 
     max_epochs: int = 100
@@ -153,6 +171,23 @@ class TrainingConfig(MIAIBaseConfig):
     num_classes: int = 1
     class_weights: tuple[float, ...] | None = None
     gradient_clip_norm: float | None = None
+    resumable: bool = False
+    training_state_name: str = "training_state.pt"
+
+
+def _resume_fingerprint(config: TrainingConfig) -> dict[str, object]:
+    """Return the settings that must match for a run to be resumed."""
+    ignored = {"device", "early_stopping_patience", "resumable"}
+    if not config.cosine_annealing:
+        ignored.add("max_epochs")
+    return config.model_dump(mode="json", exclude=ignored)
+
+
+def _atomic_save(payload: object, path: Path) -> None:
+    """Save with ``torch.save`` so an interrupted write never corrupts ``path``."""
+    temporary = path.with_name(path.name + ".tmp")
+    torch.save(payload, temporary)
+    temporary.replace(path)
 
 
 def train_model(
@@ -195,7 +230,9 @@ def train_model(
         Path to the saved checkpoint (a ``torch.save``d state dict).
 
     Raises:
-        SegmentationError: If ``train_loader`` yields no batches.
+        SegmentationError: If ``train_loader`` yields no batches, or
+            if ``config.resumable`` finds a saved state written with
+            incompatible settings.
     """
     device = torch.device(config.device)
     model = model.to(device)
@@ -238,8 +275,33 @@ def train_model(
     best_metric = -1.0
     saw_any_batch = False
     epochs_without_improvement = 0
+    start_epoch = 0
 
-    for epoch in range(config.max_epochs):
+    state_path = out_dir / config.training_state_name
+    if config.resumable and state_path.exists():
+        state = torch.load(state_path, map_location="cpu", weights_only=True)
+        if state["config"] != _resume_fingerprint(config):
+            raise SegmentationError(
+                f"{state_path} was written with different training settings; "
+                "restore them, or delete the file to start over."
+            )
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
+        if scheduler is not None:
+            scheduler.load_state_dict(state["scheduler"])
+        torch.set_rng_state(state["rng"])
+        start_epoch = state["epoch"]
+        best_metric = state["best_metric"]
+        epochs_without_improvement = state["epochs_without_improvement"]
+        saw_any_batch = True
+        logger.info("Resuming from %s after epoch %d", state_path, start_epoch)
+        if (
+            config.early_stopping_patience is not None
+            and epochs_without_improvement >= config.early_stopping_patience
+        ):
+            start_epoch = config.max_epochs
+
+    for epoch in range(start_epoch, config.max_epochs):
         model.train()
         epoch_loss = 0.0
         n_batches = 0
@@ -301,7 +363,7 @@ def train_model(
                 if metric > best_metric:
                     best_metric = metric
                     epochs_without_improvement = 0
-                    torch.save(model.state_dict(), checkpoint_path)
+                    _atomic_save(model.state_dict(), checkpoint_path)
                     logger.info(
                         "New best val Dice %.4f - checkpoint saved to %s",
                         metric,
@@ -310,19 +372,34 @@ def train_model(
                 else:
                     epochs_without_improvement += 1
 
-                if (
-                    config.early_stopping_patience is not None
-                    and epochs_without_improvement >= config.early_stopping_patience
-                ):
-                    logger.info(
-                        "Early stopping at epoch %d/%d - no val Dice improvement in "
-                        "%d consecutive validation checks (patience=%d)",
-                        epoch + 1,
-                        config.max_epochs,
-                        epochs_without_improvement,
-                        config.early_stopping_patience,
-                    )
-                    break
+        if config.resumable and saw_any_batch:
+            _atomic_save(
+                {
+                    "config": _resume_fingerprint(config),
+                    "model": model.state_dict(),
+                    "optimizer": optimizer.state_dict(),
+                    "scheduler": None if scheduler is None else scheduler.state_dict(),
+                    "rng": torch.get_rng_state(),
+                    "epoch": epoch + 1,
+                    "best_metric": best_metric,
+                    "epochs_without_improvement": epochs_without_improvement,
+                },
+                state_path,
+            )
+
+        if (
+            config.early_stopping_patience is not None
+            and epochs_without_improvement >= config.early_stopping_patience
+        ):
+            logger.info(
+                "Early stopping at epoch %d/%d - no val Dice improvement in "
+                "%d consecutive validation checks (patience=%d)",
+                epoch + 1,
+                config.max_epochs,
+                epochs_without_improvement,
+                config.early_stopping_patience,
+            )
+            break
 
     if not saw_any_batch:
         raise SegmentationError("train_loader yielded no batches; cannot train.")

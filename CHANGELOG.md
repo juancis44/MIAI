@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Resumable training**: `TrainingConfig.resumable` saves the model,
+  optimizer, scheduler, early-stopping counters and PyTorch RNG state
+  after every epoch and continues from them on relaunch, refusing to
+  if the training settings changed. `--resume` exposes it in
+  `examples/validate_acdc.py` and `examples/cross_validate_acdc.py`.
+  Off by default. A resumed run is not guaranteed bit-identical when
+  data transforms draw their own random numbers.
 - **Explicit regularization (dropout, weight decay)**: `miai_segmentation.
   {two_d,three_d}.models.UNetConfig` gains a `dropout` field (default
   `0.0`, matching MONAI `UNet`'s own default -- wired straight through
